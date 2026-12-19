@@ -1,0 +1,25 @@
+# Object storage for SimpleScalable / Distributed: in-cluster SeaweedFS (manifests/seaweedfs.yaml).
+# Test-only static credentials, matching the SeaweedFS s3 identity config.
+loki:
+  storage:
+    type: s3
+    bucketNames:
+      chunks: loki-chunks
+      ruler: loki-ruler
+      admin: loki-admin
+    s3:
+      endpoint: http://seaweedfs.loki-storage.svc.cluster.local:8333
+      region: us-east-1
+      accessKeyId: loki
+      secretAccessKey: loki-test-secret
+      s3ForcePathStyle: true
+      insecure: true
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h

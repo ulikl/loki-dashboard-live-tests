@@ -1,0 +1,30 @@
+# Docker cloud sandbox for testing the Grafana dashboards of the grafana-community/loki Helm chart.
+# Agent: opencode kit with a free OpenCode Zen model (no API key / secret needed).
+# See ../README.md for the full workflow.
+schemaVersion: "1"
+name: loki-dashboards
+agent: opencode
+
+args:
+  model:
+    default: opencode/deepseek-v4.1-flash-free
+    pattern: "opencode/[A-Za-z0-9._-]+-free"
+    description: Free OpenCode Zen model (list with `curl -s https://opencode.ai/zen/v1/models`)
+
+env:
+  OPENCODE_MODEL: ${{ env.args.model }}
+
+# k3s + Prometheus + Grafana + Loki do not fit the default 2 vCPU / 4 GiB
+sandboxOptions:
+  cpus: 4
+  memory: 8g
+
+lifecycle:
+  postCreate:
+    - name: Allow container registries and Helm repos for this sandbox
+      command: >-
+        sbx --cloud policy allow network --sandbox "$SBX_SANDBOX_NAME"
+        registry-1.docker.io,auth.docker.io,production.cloudflare.docker.com,production.cloudfront.docker.com,*.r2.cloudflarestorage.com,quay.io,*.quay.io,ghcr.io,registry.k8s.io,*.pkg.dev,prod-registry-k8s-io-us-west-2.s3.dualstack.us-west-2.amazonaws.com,dl.k8s.io,cdn.dl.k8s.io,get.helm.sh,grafana-community.github.io,prometheus-community.github.io,grafana.com
+    - name: Upload sandbox files
+      command: sbx --cloud cp "${{ env.fileDir }}" "$SBX_SANDBOX_NAME:/home/agent/workspace/sandbox"
+      timeout: 5m

@@ -1,0 +1,37 @@
+# grafana-community/loki — settings shared by all deployment modes (dashboard testing).
+# setup.sh layers values/loki-<mode>.yaml (and loki-s3.yaml for multi-component modes) on top.
+# Storage type and schemaConfig live in loki-monolithic.yaml (filesystem) / loki-s3.yaml (s3).
+loki:
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+
+# Replica counts are set explicitly even where they equal the chart default (defaults may change).
+# Keep caches small so everything fits a 4 vCPU / 8 GiB sandbox.
+# connectionLimit: memcached raises RLIMIT_NOFILE to it; the sandbox hard limit is 4096.
+chunksCache:
+  replicas: 1
+  allocatedMemory: 256
+  writebackSizeLimit: 10MB
+  connectionLimit: 1024
+resultsCache:
+  replicas: 1
+  allocatedMemory: 128
+  connectionLimit: 1024
+
+gateway:
+  replicas: 1
+
+# Canary generates log traffic so read/write panels have data
+lokiCanary:
+  enabled: true
+
+monitoring:
+  dashboards:
+    enabled: true
+  serviceMonitor:
+    enabled: true
+  rules:
+    enabled: true
+  alerts:
+    enabled: true

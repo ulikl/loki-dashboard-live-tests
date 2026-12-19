@@ -1,0 +1,131 @@
+# Distributed (microservices): 1 replica per Deployment/StatefulSet. Needs object storage (loki-s3.yaml).
+# Unlike the other modes, this one also enables the optional features the dashboards expect, so their
+# metrics exist: bloom build/gateway, PVCs, retention + deletion, ruler rules with remote write, and
+# resource requests/limits. Still off: patternIngester, dataobj*, logline*, overridesExporter, and
+# use_thanos_objstore (it replaces the S3 client whose loki_s3_* metrics other panels use).
+deploymentMode: Distributed
+
+singleBinary:
+  replicas: 0
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+
+# resources: small requests (fit the 4 vCPU / 8 GiB sandbox) plus limits, so resource panels have
+# kube_pod_container_resource_{requests,limits} series. Anchored here, reused by every Loki component.
+# persistence: PVCs (k3d local-path provisioner) for kubelet_volume_stats_* (Disk Space Utilization).
+ingester:
+  replicas: 1
+  zoneAwareReplication:
+    enabled: false
+  resources: &resources
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  persistence:
+    enabled: true
+    claims:
+      - name: data
+        accessModes: [ReadWriteOnce]
+        size: 1Gi
+distributor:
+  replicas: 1
+  resources: *resources
+querier:
+  replicas: 1
+  resources: *resources
+queryFrontend:
+  replicas: 1
+  resources: *resources
+queryScheduler:
+  replicas: 1
+  resources: *resources
+indexGateway:
+  replicas: 1
+  resources: *resources
+  persistence:
+    enabled: true
+    size: 1Gi
+compactor:
+  replicas: 1
+  resources: *resources
+  persistence:
+    enabled: true
+    size: 1Gi
+ruler:
+  replicas: 1
+  resources: *resources
+  persistence:
+    enabled: true
+    size: 1Gi
+  # Rules for tenant "fake" (auth_enabled: false): populate loki_prometheus_rule_group_* and,
+  # through remote write, the ruler WAL metrics (Recording Rules dashboard).
+  directories:
+    fake:
+      rules.yaml: |
+        groups:
+          - name: dashboard-test
+            interval: 1m
+            rules:
+              - record: loki_canary:lines:rate1m
+                expr: sum by (pod) (rate({pod=~"loki-canary.*"}[1m]))
+
+# Bloom build (planner + builder) and bloom gateway: Bloom Build / Bloom Gateway dashboards and the
+# Bloom Gateway rows in Reads / Reads Resources.
+bloomPlanner:
+  enabled: true
+  replicas: 1
+  resources: *resources
+  persistence:
+    enabled: true
+    claims:
+      - name: data
+        accessModes: [ReadWriteOnce]
+        size: 1Gi
+bloomBuilder:
+  enabled: true
+  replicas: 1
+  resources: *resources
+bloomGateway:
+  enabled: true
+  replicas: 1
+  resources: *resources
+  persistence:
+    enabled: true
+    claims:
+      - name: data
+        accessModes: [ReadWriteOnce]
+        size: 1Gi
+
+loki:
+  bloom_build:
+    enabled: true
+    planner:
+      planning_interval: 5m   # default 8h; the first run is 1m after start
+  bloom_gateway:
+    enabled: true
+  limits_config:
+    bloom_creation_enabled: true
+    bloom_gateway_enable_filtering: true
+    retention_period: 168h
+  # Retention and delete requests: Retention / Deletion dashboards
+  compactor:
+    retention_enabled: true
+    delete_request_store: s3
+  rulerConfig:
+    storage:
+      type: local
+      local:
+        directory: /etc/loki/rules
+    # Samples go to the kube-prometheus-stack Prometheus (remote-write receiver in kps-values.yaml)
+    remote_write:
+      enabled: true
+      clients:
+        kps:
+          url: http://kps-kube-prometheus-stack-prometheus.monitoring.svc:9090/api/v1/write

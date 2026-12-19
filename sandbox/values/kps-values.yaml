@@ -1,0 +1,28 @@
+# kube-prometheus-stack — Prometheus Operator + Prometheus + Grafana for testing Loki chart dashboards.
+# By default Prometheus only selects ServiceMonitors/PrometheusRules labelled with this release;
+# the *NilUsesHelmValues: false settings make it pick up the Loki chart's ones too.
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 6h
+    # Receives Loki ruler recording-rule samples (remote write, Distributed mode)
+    enableRemoteWriteReceiver: true
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+
+grafana:
+  # adminPassword is passed by setup.sh via --set-file (random per sandbox).
+  # Dashboard sidecar defaults (label grafana_dashboard=1, all namespaces) match the Loki chart.
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki-gateway.loki.svc.cluster.local
